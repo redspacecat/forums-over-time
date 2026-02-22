@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Scratch Forums Over Time</title>
+    <style>
+        :root {
+            --scratch-orange: #FFAB19;
+            --scratch-blue: #4D97FF;
+            --scratch-blue-glow: rgba(77, 151, 255, 0.7);
+            --bg-dark: #05070a;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg-dark);
+            color: white;
+            font-family: "Segoe UI", Roboto, Helvetica, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 40px;
+            left: 40px;
+            z-index: 9999;
+            pointer-events: none;
+        }
+
+        #year-text {
+            font-size: 6rem;
+            font-weight: 900;
+            margin: 0;
+            line-height: 0.8;
+            background: linear-gradient(to bottom, #fff, var(--scratch-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 15px rgba(77, 151, 255, 0.4));
+        }
+
+        #stage {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .poster-card {
+            position: absolute;
+            background: rgba(10, 15, 20, 0.92);
+            border: 2px solid var(--scratch-blue);
+            box-shadow: 0 0 15px var(--scratch-blue-glow), inset 0 0 8px rgba(77, 151, 255, 0.3);
+            border-radius: 14px;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            width: 240px; 
+            box-sizing: border-box;
+            backdrop-filter: blur(12px);
+            opacity: 0;
+            
+            animation: 
+                gentlePop 0.8s cubic-bezier(0.17, 0.89, 0.32, 1.3) forwards,
+                customFloat var(--float-speed) ease-in-out infinite alternate,
+                customExit 2.5s ease-in forwards 8s; /* Exit begins at 8s */
+        }
+
+        .pfp { width: 50px; height: 50px; border-radius: 8px; flex-shrink: 0; background: #222; }
+        .info { overflow: hidden; display: flex; flex-direction: column; width: 100%; }
+        .username { font-weight: bold; color: var(--scratch-orange); font-size: 1.15rem; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+        .count { font-size: 0.85rem; opacity: 0.8; color: #b0b0b0; }
+
+        @keyframes gentlePop {
+            0% { transform: scale(0) translateY(20px); opacity: 0; }
+            100% { transform: scale(var(--target-scale)) translateY(0); opacity: 1; }
+        }
+
+        @keyframes customFloat {
+            from { transform: scale(var(--target-scale)) translate(0, 0); }
+            to { transform: scale(var(--target-scale)) translate(var(--drift-x), var(--drift-y)); }
+        }
+
+        @keyframes customExit {
+            0% { opacity: 1; filter: blur(0); }
+            100% { 
+                transform: scale(0.3) translate(var(--exit-x), -150px); 
+                opacity: 0; 
+                filter: blur(20px); 
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <h1 id="year-text">2013</h1>
+    <p style="margin: 10px 0 0 5px; letter-spacing: 2px; opacity: 0.5; font-size: 0.8rem;">FORUM LEGENDS</p>
+</div>
+
+<div id="stage"></div>
+
+<script>
+    const stage = document.getElementById('stage');
+    const yearText = document.getElementById('year-text');
+    
+    let currentYear = 2013;
+    const LIMIT = 15;
+    const BATCH_INTERVAL = 8000; 
+    let activeRects = [];
+
+    async function cycle() {
+        if (currentYear > 2026) currentYear = 2013;
+        yearText.innerText = currentYear;
+
+        const url = `https://api.scratchpost.quuq.dev/leaderboard?limit=${LIMIT}&before=${currentYear}-12-31&after=${currentYear}-01-01`;
+
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            
+            if (data && data.length > 0) {
+                const maxPosts = Math.max(...data.map(u => u.count));
+                
+                // Place big cards first to secure best spots
+                data.sort((a, b) => b.count - a.count);
+                
+                data.forEach((user, i) => {
+                    const scale = 0.85 + (user.count / maxPosts) * 0.5;
+                    const pos = findBestPossibleSpot(scale);
+                    activeRects.push(pos);
+                    
+                    setTimeout(() => spawn(user, scale, pos), i * 200);
+                });
+            }
+        } catch (e) { console.error("API Fetch Error", e); }
+
+        currentYear++;
+    }
+
+    function findBestPossibleSpot(scale) {
+        const w = 245 * scale;
+        const h = 95 * scale; 
+        const uiObstacle = { w: 500, h: 250 };
+
+        let bestCand = null;
+        let minScore = Infinity;
+
+        for (let i = 0; i < 3000; i++) {
+            const x = Math.random() * (window.innerWidth - w - 40) + 20;
+            const y = Math.random() * (window.innerHeight - h - 60) + 20;
+
+            if (x < uiObstacle.w && y < uiObstacle.h) continue;
+
+            let score = 0;
+            const buffer = 15;
+
+            for (let rect of activeRects) {
+                const overlapW = Math.max(0, Math.min(x + w + buffer, rect.x + rect.w + buffer) - Math.max(x - buffer, rect.x - buffer));
+                const overlapH = Math.max(0, Math.min(y + h + buffer, rect.y + rect.h + buffer) - Math.max(y - buffer, rect.y - buffer));
+                
+                if (overlapW > 0 && overlapH > 0) {
+                    score += (overlapW * overlapH);
+                }
+            }
+
+            if (score === 0) return { x, y, w, h };
+            if (score < minScore) { minScore = score; bestCand = { x, y, w, h }; }
+        }
+        return bestCand;
+    }
+
+    function spawn(user, scale, pos) {
+        const card = document.createElement('div');
+        card.className = 'poster-card';
+        
+        // Setup unique movement values
+        const driftX = (Math.random() * 30 - 15) + "px";
+        const driftY = (Math.random() * -25 - 5) + "px";
+        const exitX = (Math.random() * 120 - 60) + "px";
+        const floatSpeed = (Math.random() * 2 + 5) + "s";
+
+        card.style.setProperty('--target-scale', scale);
+        card.style.setProperty('--drift-x', driftX);
+        card.style.setProperty('--drift-y', driftY);
+        card.style.setProperty('--exit-x', exitX);
+        card.style.setProperty('--float-speed', floatSpeed);
+        
+        card.style.left = `${pos.x}px`;
+        card.style.top = `${pos.y}px`;
+        card.style.zIndex = Math.round(scale * 100);
+
+        card.innerHTML = `
+            <img class="pfp" src="https://renderapi.quuq.dev/image/${user.username}" onerror="this.src='https://cdn2.scratch.mit.edu/get_image/user/default_60x60.png'">
+            <div class="info">
+                <span class="username">${user.username}</span>
+                <span class="count">${Number(user.count).toLocaleString()} posts</span>
+            </div>
+        `;
+
+        stage.appendChild(card);
+
+        // NON-COLLIDABLE MOMENT: Remove from active list at 8 seconds (when exit animation starts)
+        // This makes the space "available" for the next year's batch immediately.
+        setTimeout(() => {
+            activeRects = activeRects.filter(r => r !== pos);
+        }, 8000);
+
+        // Delete element when it is fully invisible
+        setTimeout(() => card.remove(), 10500);
+    }
+
+    cycle();
+    setInterval(cycle, BATCH_INTERVAL);
+</script>
+
+</body>
+</html>
