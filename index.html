@@ -20,30 +20,77 @@
             height: 100vh;
         }
 
-        #ui-layer {
+        /* Tighter UI Block tucked into the corner */
+        #ui-container {
             position: absolute;
-            top: 40px;
-            left: 40px;
-            z-index: 9999;
-            pointer-events: none;
+            top: 15px; /* Reduced from 40px */
+            left: 15px; /* Reduced from 40px */
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            gap: 5px; /* Tighter gap between Year and Controls */
+            background: linear-gradient(135deg, rgba(10,15,25,0.9) 0%, rgba(5,7,10,0) 100%);
+            padding: 10px 15px; /* Reduced padding */
+            border-radius: 12px;
+            pointer-events: auto;
         }
 
         #year-text {
-            font-size: 6rem;
+            font-size: 5rem; /* Slightly smaller to fit corner better */
             font-weight: 900;
             margin: 0;
-            line-height: 0.8;
+            line-height: 0.85;
             background: linear-gradient(to bottom, #fff, var(--scratch-blue));
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
-            filter: drop-shadow(0 0 15px rgba(77, 151, 255, 0.4));
+            filter: drop-shadow(0 0 10px rgba(77, 151, 255, 0.4));
         }
 
-        #stage {
-            position: relative;
-            width: 100vw;
-            height: 100vh;
+        #controls {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 0.75rem;
+            width: 180px; /* Slimmer width */
+            padding-top: 5px;
         }
+
+        .control-group {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            opacity: 0.6;
+            transition: opacity 0.3s;
+        }
+        .control-group:hover { opacity: 1; }
+
+        input {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(77, 151, 255, 0.3);
+            color: white;
+            padding: 2px 4px;
+            border-radius: 4px;
+            width: 45px;
+            font-size: 0.75rem;
+            outline: none;
+        }
+
+        button {
+            margin-top: 4px;
+            background: var(--scratch-blue);
+            border: none;
+            color: white;
+            padding: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        button:hover { background: var(--scratch-orange); }
+
+        #stage { position: relative; width: 100vw; height: 100vh; }
 
         .poster-card {
             position: absolute;
@@ -59,43 +106,50 @@
             box-sizing: border-box;
             backdrop-filter: blur(12px);
             opacity: 0;
-            
             animation: 
                 gentlePop 0.8s cubic-bezier(0.17, 0.89, 0.32, 1.3) forwards,
                 customFloat var(--float-speed) ease-in-out infinite alternate,
-                customExit 2.5s ease-in forwards 8s; /* Exit begins at 8s */
+                customExit 2.5s ease-in forwards 8s;
         }
 
         .pfp { width: 50px; height: 50px; border-radius: 8px; flex-shrink: 0; background: #222; }
         .info { overflow: hidden; display: flex; flex-direction: column; width: 100%; }
-        .username { font-weight: bold; color: var(--scratch-orange); font-size: 1.15rem; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+        .username { font-weight: bold; color: var(--scratch-orange); font-size: 1.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .count { font-size: 0.85rem; opacity: 0.8; color: #b0b0b0; }
 
         @keyframes gentlePop {
             0% { transform: scale(0) translateY(20px); opacity: 0; }
             100% { transform: scale(var(--target-scale)) translateY(0); opacity: 1; }
         }
-
         @keyframes customFloat {
             from { transform: scale(var(--target-scale)) translate(0, 0); }
             to { transform: scale(var(--target-scale)) translate(var(--drift-x), var(--drift-y)); }
         }
-
         @keyframes customExit {
             0% { opacity: 1; filter: blur(0); }
-            100% { 
-                transform: scale(0.3) translate(var(--exit-x), -150px); 
-                opacity: 0; 
-                filter: blur(20px); 
-            }
+            100% { transform: scale(0.3) translate(var(--exit-x), -150px); opacity: 0; filter: blur(20px); }
         }
     </style>
 </head>
 <body>
 
-<div id="ui-layer">
+<div id="ui-container">
     <h1 id="year-text">2013</h1>
-    <p style="margin: 10px 0 0 5px; letter-spacing: 2px; opacity: 0.5; font-size: 0.8rem;">FORUM LEGENDS</p>
+    <div id="controls">
+        <div class="control-group">
+            <span>Start Year</span>
+            <input type="number" id="inputYear" value="2013">
+        </div>
+        <div class="control-group">
+            <span>User Limit</span>
+            <input type="number" id="inputLimit" value="15">
+        </div>
+        <div class="control-group">
+            <span>Gap (px)</span>
+            <input type="number" id="inputBuffer" value="20">
+        </div>
+        <button onclick="resetSimulation()">Update Timeline</button>
+    </div>
 </div>
 
 <div id="stage"></div>
@@ -103,17 +157,32 @@
 <script>
     const stage = document.getElementById('stage');
     const yearText = document.getElementById('year-text');
+    const uiContainer = document.getElementById('ui-container');
     
     let currentYear = 2013;
-    const LIMIT = 15;
-    const BATCH_INTERVAL = 8000; 
+    let cardLimit = 15;
+    let personalBuffer = 20;
     let activeRects = [];
+    let cycleTimer;
+
+    function resetSimulation() {
+        currentYear = parseInt(document.getElementById('inputYear').value);
+        cardLimit = parseInt(document.getElementById('inputLimit').value);
+        personalBuffer = parseInt(document.getElementById('inputBuffer').value);
+        
+        stage.innerHTML = '';
+        activeRects = [];
+        
+        clearInterval(cycleTimer);
+        cycle();
+        cycleTimer = setInterval(cycle, 8000);
+    }
 
     async function cycle() {
-        if (currentYear > 2026) currentYear = 2013;
+        if (currentYear > 2026) currentYear = parseInt(document.getElementById('inputYear').value);
         yearText.innerText = currentYear;
 
-        const url = `https://api.scratchpost.quuq.dev/leaderboard?limit=${LIMIT}&before=${currentYear}-12-31&after=${currentYear}-01-01`;
+        const url = `https://api.scratchpost.quuq.dev/leaderboard?limit=${cardLimit}&before=${currentYear}-12-31&after=${currentYear}-01-01`;
 
         try {
             const res = await fetch(url);
@@ -121,27 +190,29 @@
             
             if (data && data.length > 0) {
                 const maxPosts = Math.max(...data.map(u => u.count));
-                
-                // Place big cards first to secure best spots
-                data.sort((a, b) => b.count - a.count);
+                data.sort((a, b) => b.count - a.count); 
                 
                 data.forEach((user, i) => {
                     const scale = 0.85 + (user.count / maxPosts) * 0.5;
                     const pos = findBestPossibleSpot(scale);
                     activeRects.push(pos);
-                    
                     setTimeout(() => spawn(user, scale, pos), i * 200);
                 });
             }
-        } catch (e) { console.error("API Fetch Error", e); }
-
+        } catch (e) { console.error(e); }
         currentYear++;
     }
 
     function findBestPossibleSpot(scale) {
         const w = 245 * scale;
-        const h = 95 * scale; 
-        const uiObstacle = { w: 500, h: 250 };
+        const h = 95 * scale;
+        
+        // Detect current UI size to avoid it
+        const uiRect = uiContainer.getBoundingClientRect();
+        const uiSafeZone = {
+            w: uiRect.width + 30, // Small buffer
+            h: uiRect.height + 30
+        };
 
         let bestCand = null;
         let minScore = Infinity;
@@ -150,18 +221,14 @@
             const x = Math.random() * (window.innerWidth - w - 40) + 20;
             const y = Math.random() * (window.innerHeight - h - 60) + 20;
 
-            if (x < uiObstacle.w && y < uiObstacle.h) continue;
+            // Avoid the Top-Left UI block
+            if (x < uiSafeZone.w && y < uiSafeZone.h) continue;
 
             let score = 0;
-            const buffer = 15;
-
             for (let rect of activeRects) {
-                const overlapW = Math.max(0, Math.min(x + w + buffer, rect.x + rect.w + buffer) - Math.max(x - buffer, rect.x - buffer));
-                const overlapH = Math.max(0, Math.min(y + h + buffer, rect.y + rect.h + buffer) - Math.max(y - buffer, rect.y - buffer));
-                
-                if (overlapW > 0 && overlapH > 0) {
-                    score += (overlapW * overlapH);
-                }
+                const overlapW = Math.max(0, Math.min(x + w + personalBuffer, rect.x + rect.w + personalBuffer) - Math.max(x - personalBuffer, rect.x - personalBuffer));
+                const overlapH = Math.max(0, Math.min(y + h + personalBuffer, rect.y + rect.h + personalBuffer) - Math.max(y - personalBuffer, rect.y - personalBuffer));
+                if (overlapW > 0 && overlapH > 0) score += (overlapW * overlapH);
             }
 
             if (score === 0) return { x, y, w, h };
@@ -174,24 +241,18 @@
         const card = document.createElement('div');
         card.className = 'poster-card';
         
-        // Setup unique movement values
-        const driftX = (Math.random() * 30 - 15) + "px";
-        const driftY = (Math.random() * -25 - 5) + "px";
-        const exitX = (Math.random() * 120 - 60) + "px";
-        const floatSpeed = (Math.random() * 2 + 5) + "s";
-
         card.style.setProperty('--target-scale', scale);
-        card.style.setProperty('--drift-x', driftX);
-        card.style.setProperty('--drift-y', driftY);
-        card.style.setProperty('--exit-x', exitX);
-        card.style.setProperty('--float-speed', floatSpeed);
+        card.style.setProperty('--drift-x', (Math.random() * 30 - 15) + "px");
+        card.style.setProperty('--drift-y', (Math.random() * -25 - 5) + "px");
+        card.style.setProperty('--exit-x', (Math.random() * 120 - 60) + "px");
+        card.style.setProperty('--float-speed', (Math.random() * 2 + 5) + "s");
         
         card.style.left = `${pos.x}px`;
         card.style.top = `${pos.y}px`;
         card.style.zIndex = Math.round(scale * 100);
 
         card.innerHTML = `
-            <img class="pfp" src="https://renderapi.quuq.dev/image/${user.username}" onerror="this.src='https://cdn2.scratch.mit.edu/get_image/user/default_60x60.png'">
+            <img class="pfp" src="https://trampoline.turbowarp.org/avatars/by-username/${user.username}" onerror="this.src='https://cdn2.scratch.mit.edu/get_image/user/default_60x60.png'">
             <div class="info">
                 <span class="username">${user.username}</span>
                 <span class="count">${Number(user.count).toLocaleString()} posts</span>
@@ -200,19 +261,15 @@
 
         stage.appendChild(card);
 
-        // NON-COLLIDABLE MOMENT: Remove from active list at 8 seconds (when exit animation starts)
-        // This makes the space "available" for the next year's batch immediately.
         setTimeout(() => {
             activeRects = activeRects.filter(r => r !== pos);
         }, 8000);
 
-        // Delete element when it is fully invisible
-        setTimeout(() => card.remove(), 10500);
+        setTimeout(() => card.remove(), 11000);
     }
 
     cycle();
-    setInterval(cycle, BATCH_INTERVAL);
+    cycleTimer = setInterval(cycle, 8000);
 </script>
-
 </body>
 </html>
